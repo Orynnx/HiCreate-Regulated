@@ -35,8 +35,8 @@ android {
         applicationId = "com.orynnx.hicreatehook"
         minSdk = 31
         targetSdk = 36
-        versionCode = 10002
-        versionName = "1.0.2-alpha-release"
+        versionCode = 10003
+        versionName = "1.0.3-alpha-release"
     }
 
     compileOptions {
@@ -49,6 +49,11 @@ android {
     }
 
     packaging {
+        jniLibs {
+            // The injected module loads its extracted companion library via
+            // System.load(absolute path); keep the legacy on-disk layout.
+            useLegacyPackaging = true
+        }
         resources {
             merges += "META-INF/xposed/*"
             excludes += "/META-INF/{AL2.0,LGPL2.1}"
@@ -91,6 +96,7 @@ android {
 
 dependencies {
     compileOnly(libs.libxposed.api)
+    implementation(libs.libxposed.service)
     implementation(libs.miuix)
     implementation(libs.glasmio.ui)
     implementation(libs.activity.ktx)
@@ -149,4 +155,3 @@ tasks.matching { it.name == "preReleaseBuild" }.configureEach {
         }
     }
 }
-

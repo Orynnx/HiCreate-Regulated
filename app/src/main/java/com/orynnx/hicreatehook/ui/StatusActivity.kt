@@ -32,6 +32,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.setViewTreeLifecycleOwner
 import androidx.lifecycle.setViewTreeViewModelStoreOwner
 import androidx.savedstate.setViewTreeSavedStateRegistryOwner
+import com.orynnx.hicreatehook.settings.BrushRepairSettings
 import top.yukonga.miuix.kmp.basic.BasicComponent
 import top.yukonga.miuix.kmp.basic.Button as MiuixButton
 import top.yukonga.miuix.kmp.basic.Card
@@ -50,19 +51,22 @@ import java.util.Date
 import java.util.Locale
 
 /**
- * Status page. It has exactly one user preference: the component system used to
- * render the page. The compatibility hooks remain zero-configuration.
- * The checks are re-run whenever the Activity resumes.
+ * Status page. User preferences: the component system used to render the page
+ * and whether the Adreno brush-repair compatibility path is enabled. All other
+ * compatibility hooks remain zero-configuration. Checks re-run on resume.
  */
 class StatusActivity : ComponentActivity() {
 
     private val checkTick = mutableIntStateOf(0)
     private val style = mutableStateOf(UiStyle.MIUIX)
+    private val brushRepairEnabled = mutableStateOf(true)
     private val showAndroid17Warning = mutableStateOf(false)
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        BrushRepairSettings.init(this)
         style.value = AppearanceStore.load(this)
+        brushRepairEnabled.value = BrushRepairSettings.isBrushRepairEnabled(this)
         showAndroid17Warning.value = shouldShowAndroid17Warning(Build.VERSION.SDK_INT)
         setContentView(ComposeView(this).apply {
             setViewTreeLifecycleOwner(this@StatusActivity)
@@ -72,9 +76,11 @@ class StatusActivity : ComponentActivity() {
                 StatusRoot(
                     tick = checkTick.intValue,
                     style = style.value,
+                    brushRepairEnabled = brushRepairEnabled.value,
                     showAndroid17Warning = showAndroid17Warning.value,
                     onDismissAndroid17Warning = { showAndroid17Warning.value = false },
                     onStyleChange = ::selectStyle,
+                    onBrushRepairChange = ::selectBrushRepair,
                 )
             }
         })
@@ -96,6 +102,11 @@ class StatusActivity : ComponentActivity() {
         style.value = safe
         AppearanceStore.save(this, safe)
         updateSystemBars()
+    }
+
+    private fun selectBrushRepair(enabled: Boolean) {
+        brushRepairEnabled.value = enabled
+        BrushRepairSettings.setBrushRepairEnabled(this, enabled)
     }
 
     private fun updateSystemBars() {
@@ -124,24 +135,30 @@ internal data class CheckState(
 private fun StatusRoot(
     tick: Int,
     style: UiStyle,
+    brushRepairEnabled: Boolean,
     showAndroid17Warning: Boolean,
     onDismissAndroid17Warning: () -> Unit,
     onStyleChange: (UiStyle) -> Unit,
+    onBrushRepairChange: (Boolean) -> Unit,
 ) {
     if (style == UiStyle.GLASMIO && Build.VERSION.SDK_INT >= 33) {
         GlasmioStatusPage(
             tick = tick,
+            brushRepairEnabled = brushRepairEnabled,
             showAndroid17Warning = showAndroid17Warning,
             onDismissAndroid17Warning = onDismissAndroid17Warning,
             onStyleChange = onStyleChange,
+            onBrushRepairChange = onBrushRepairChange,
         )
     } else {
         MiuixStatusPage(
             tick = tick,
             style = style,
+            brushRepairEnabled = brushRepairEnabled,
             showAndroid17Warning = showAndroid17Warning,
             onDismissAndroid17Warning = onDismissAndroid17Warning,
             onStyleChange = onStyleChange,
+            onBrushRepairChange = onBrushRepairChange,
         )
     }
 }
@@ -150,9 +167,11 @@ private fun StatusRoot(
 private fun MiuixStatusPage(
     tick: Int,
     style: UiStyle,
+    brushRepairEnabled: Boolean,
     showAndroid17Warning: Boolean,
     onDismissAndroid17Warning: () -> Unit,
     onStyleChange: (UiStyle) -> Unit,
+    onBrushRepairChange: (Boolean) -> Unit,
 ) {
     val context = LocalContext.current
     val checks = remember(tick) { runChecks(context) }
@@ -191,6 +210,20 @@ private fun MiuixStatusPage(
                                 onCheckedChange = {
                                     onStyleChange(if (it) UiStyle.GLASMIO else UiStyle.MIUIX)
                                 },
+                            )
+                        },
+                    )
+                }
+
+                SmallTitle("笔刷兼容")
+                Card(modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp)) {
+                    BasicComponent(
+                        title = "笔刷效果损坏修复",
+                        summary = "修复部分 Adreno GPU 的笔刷彩点；重启天生会画生效",
+                        endActions = {
+                            Switch(
+                                checked = brushRepairEnabled,
+                                onCheckedChange = onBrushRepairChange,
                             )
                         },
                     )

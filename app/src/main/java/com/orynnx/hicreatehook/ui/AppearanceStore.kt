@@ -8,7 +8,7 @@ enum class UiStyle {
     GLASMIO,
 }
 
-/** The single user-visible preference: which component system renders the status page. */
+/** Which component system renders the status page. */
 object AppearanceStore {
 
     private const val PREFS = "appearance"

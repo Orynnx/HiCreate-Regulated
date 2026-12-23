@@ -26,14 +26,16 @@ LSPosed module while keeping the original app APK.
 
 > **Before you start:** Root, LSPosed API 102 and Zygisk or an equivalent injection
 > environment are required. Use the stock `com.huawei.hicreate` **12.4.2.330** APK.
-> Current module: **1.0.2-alpha-release**.
+> Current development mainline: **1.0.3-alpha-release**.
 > See the [compatibility record](docs/COMPATIBILITY.md#english) for the tested environment and remaining gaps.
 
 ## What it brings
 
 - **Startup compatibility** — Handles startup, device checks, resources and widgets on non-Huawei devices.
 - **Drawing and artwork operations** — Compatibility handling for brushes, sessions, file picking and sharing.
-- **Simple management** — Compatibility is applied after enabling the module; inspect app versions and choose Miuix or Apple styling.
+- **Strong-brush repair (toggleable)** — Repairs strong-brush coloured speckles and damaged blending on supported Adreno GPUs while keeping the stock shaders and grain; can be disabled in the status page and applies after restarting GoPaint.
+- **In-app eyedropper** — When Huawei's system colour-pick service is unavailable, samples a PixelCopy snapshot of GoPaint's own drawing surface/window with a magnifier and writes the picked colour back; no screen-capture consent or overlay permission is needed, and the stock path stays intact when the Huawei helper exists.
+- **Simple management** — Compatibility is applied after enabling the module; inspect app versions, choose Miuix or Apple styling and control the brush repair setting.
 
 See the [hook list](docs/HOOKS.md) for the implementation and the
 [compatibility record](docs/COMPATIBILITY.md#english) for testing status.
@@ -52,7 +54,7 @@ See the [hook list](docs/HOOKS.md) for the implementation and the
 </table>
 
 The status page follows the system light/dark theme and refreshes when you return.
-The appearance switch affects the module page only.
+The appearance switch affects the module page only. The brush-repair switch controls only the optional Adreno native companion; all Java compatibility hooks remain active.
 
 <details>
 <summary>View the GoPaint home screen</summary>

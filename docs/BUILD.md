@@ -13,6 +13,8 @@
 | compileSdk | 37 |
 | targetSdk | 36 |
 | minSdk | 31 |
+| Android NDK | r28（构建可选原生伴生库） |
+| libxposed | api 102.0.0 / service 102.0.0 |
 
 ## SDK 路径
 
@@ -50,6 +52,7 @@ xposed_init
 $env:JAVA_HOME = "C:\path\to\jdk-21"
 $env:ANDROID_HOME = "C:\path\to\Android\Sdk"
 
+./native/compat/build-compat.ps1   # 仅修改原生兼容源后需要；产物在 app/src/main/jniLibs
 .\gradlew.bat :app:testDebugUnitTest :app:lintDebug
 .\gradlew.bat :app:assembleDebug
 .\gradlew.bat :app:assembleRelease
@@ -86,6 +89,6 @@ HICREATE_RELEASE_KEY_PASSWORD
 ## 版本
 
 ```text
-versionName = 1.0.2-alpha-release
-versionCode = 10002
+versionName = 1.0.3-alpha-release
+versionCode = 10003
 ```

@@ -1,7 +1,12 @@
 package com.orynnx.hicreatehook.support.nativepatch;
 
 import android.content.Context;
+import android.content.SharedPreferences;
+import android.hardware.display.DisplayManager;
+import android.util.Log;
+import android.view.Display;
 
+import com.orynnx.hicreatehook.settings.BrushRepairSettings;
 import com.orynnx.hicreatehook.support.xposed.MethodHookParam;
 import com.orynnx.hicreatehook.support.xposed.XC_MethodHook;
 import com.orynnx.hicreatehook.support.xposed.XposedBridge;
@@ -27,14 +32,33 @@ import java.util.zip.ZipFile;
  * validates libnativelib by SHA-256, applies the 37 byte patches, and redirects
  * {@code System.loadLibrary("nativelib")} to the copy. The target app's own
  * ClassLoader is used for the load so JNI_OnLoad can resolve target classes.</p>
+ *
+ * <p>On an affected Adreno GPU, when the user has left the brush-repair setting
+ * enabled, a small compatibility library is loaded after the target library.
+ * It gives the full-size RGBA16F brush render target (and its paired D16 depth
+ * attachment) one extra physical column while the app's logical canvas and
+ * renderArea stay unchanged. The original shaders, blending and stroke engine
+ * are untouched. Disabling the setting, or running on another GPU, keeps the
+ * stock rendering path. The setting is read when nativelib is loaded, so a
+ * change applies after the target app is restarted.</p>
  */
 public final class NativeCompat {
 
+    private static final String TAG = "HiCreateCompat";
     private static final String MANIFEST = "manifest.json";
+    private static final String GPU_MODEL_PATH = "/sys/class/kgsl/kgsl-3d0/gpu_model";
+    private static final String AFFECTED_GPU_PREFIX = "Adreno730";
     private static final Object LOCK = new Object();
     private static final Set<String> LOADED = new HashSet<>();
 
     private static volatile boolean installed;
+    private static volatile boolean gpuChecked;
+    private static volatile boolean affectedGpu;
+    private static volatile boolean brushRepairRequested;
+    private static volatile boolean compatArmed;
+
+    /** Implemented by the bundled compatibility companion library. */
+    private static native boolean armCompatNative(int logicalWidth, int logicalHeight);
 
     private NativeCompat() {
     }
@@ -51,6 +75,11 @@ public final class NativeCompat {
     public static void install(Context context, ClassLoader targetLoader) {
         if (installed) return;
         try {
+            boolean requested = readBrushRepairEnabled();
+            boolean gpu = isAffectedGpu();
+            brushRepairRequested = requested && gpu;
+            Log.i(TAG, "COMPAT_OPTION requested=" + requested + " affectedGpu=" + gpu);
+
             File stubDex = findStubDex(context);
             if (stubDex == null) {
                 return;
@@ -86,15 +115,64 @@ public final class NativeCompat {
                         try {
                             loadDependencies(lib.getParentFile(), load);
                             load.invoke(null, lib.getAbsolutePath());
+                            if (brushRepairRequested) {
+                                armCompat(context);
+                            }
                             param.setResult(null);
-                        } catch (Throwable ignored) {
+                        } catch (Throwable t) {
+                            Log.w(TAG, "target native load failed", t);
                         }
                     }
                 }
             });
             installed = true;
-        } catch (Throwable ignored) {
+        } catch (Throwable t) {
+            Log.w(TAG, "native compatibility hook installation failed", t);
         }
+    }
+
+    /**
+     * Reads the module's SharedPreferences across the app boundary through the
+     * libxposed/LSPosed remote-preferences bridge. This is the same
+     * {@code module_settings} group written by the module status page, so no
+     * exported provider or world-readable file is needed. Fail-safe default is
+     * enabled: an unavailable bridge must not silently reintroduce the GPU
+     * corruption on an affected device.
+     */
+    private static boolean readBrushRepairEnabled() {
+        try {
+            SharedPreferences remote = XposedBridge.context().xposed()
+                    .getRemotePreferences(BrushRepairSettings.PREFS);
+            if (remote != null) {
+                boolean enabled = remote.getBoolean(BrushRepairSettings.PREF_BRUSH_REPAIR,
+                        BrushRepairSettings.DEFAULT_ENABLED);
+                Log.i(TAG, "COMPAT_SETTING source=remote enabled=" + enabled);
+                return enabled;
+            }
+            Log.w(TAG, "brush-repair remote preferences unavailable; using default");
+        } catch (Throwable t) {
+            Log.w(TAG, "brush-repair remote preferences unavailable; using default", t);
+        }
+        return BrushRepairSettings.DEFAULT_ENABLED;
+    }
+
+    private static boolean isAffectedGpu() {
+        if (!gpuChecked) {
+            boolean detected = false;
+            try (FileInputStream in = new FileInputStream(GPU_MODEL_PATH)) {
+                byte[] model = new byte[64];
+                int read = in.read(model);
+                if (read > 0) {
+                    detected = new String(model, 0, read,
+                            java.nio.charset.StandardCharsets.US_ASCII)
+                            .trim().startsWith(AFFECTED_GPU_PREFIX);
+                }
+            } catch (Throwable ignored) {
+            }
+            affectedGpu = detected;
+            gpuChecked = true;
+        }
+        return affectedGpu;
     }
 
     private static boolean isTargetLoader(ClassLoader caller, ClassLoader target) {
@@ -155,7 +233,8 @@ public final class NativeCompat {
                 return null;
             }
             return new File(dir, NativePatch.NATIVELIB);
-        } catch (Throwable ignored) {
+        } catch (Throwable t) {
+            Log.w(TAG, "target native copy/patch failed", t);
             deleteRecursive(temp);
             return null;
         }
@@ -264,6 +343,89 @@ public final class NativeCompat {
         return new String(data, java.nio.charset.StandardCharsets.UTF_8);
     }
 
+    /**
+     * Load the compatibility library before the target submits its first brush
+     * frame. The target image, its paired depth attachment and only
+     * framebuffers referencing them get one extra physical column; the
+     * application's logical canvas/renderArea and all shader code remain
+     * unchanged.
+     */
+    private static void armCompat(Context context) {
+        if (compatArmed) return;
+        compatArmed = true;
+        try {
+            String apk = findModuleApkPath();
+            File so = null;
+            if (apk != null) {
+                File candidate = new File(new File(apk).getParentFile(),
+                        "lib/arm64/libhicreate_compat.so");
+                if (candidate.isFile()) so = candidate;
+            }
+            if (so == null) {
+                Log.e(TAG, "COMPAT_LIB_ABSENT apk=" + apk);
+                compatArmed = false;
+                return;
+            }
+            System.load(so.getAbsolutePath());
+            // Do not use target context DisplayMetrics: it may exclude system
+            // bars (observed 2800x1720 vs real 2800x1752). The real display
+            // metrics are rotation-independent because native matches either
+            // width/height ordering of the logical canvas.
+            DisplayManager dmgr = (DisplayManager) context.getSystemService(
+                    Context.DISPLAY_SERVICE);
+            Display disp = dmgr.getDisplay(Display.DEFAULT_DISPLAY);
+            Display.Mode mode = disp.getMode();
+            int realW = mode.getPhysicalWidth(), realH = mode.getPhysicalHeight();
+            boolean ok = armCompatNative(realW, realH);
+            android.util.DisplayMetrics appDm = context.getResources().getDisplayMetrics();
+            Log.i(TAG, "COMPAT_RESULT armed=" + ok + " logical="
+                    + realW + "x" + realH + " appMetrics="
+                    + appDm.widthPixels + "x" + appDm.heightPixels + " lib=" + so);
+            if (!ok) compatArmed = false;
+        } catch (Throwable t) {
+            compatArmed = false;
+            Log.e(TAG, "COMPAT_ARM_FAILED", t);
+        }
+    }
+
+    /** Locate this module's APK from the injected module class loader. */
+    private static String findModuleApkPath() {
+        try {
+            ClassLoader cl = NativeCompat.class.getClassLoader();
+            Object pathList = null;
+            for (Class<?> c = cl.getClass(); c != null; c = c.getSuperclass()) {
+                try {
+                    java.lang.reflect.Field f = c.getDeclaredField("pathList");
+                    f.setAccessible(true);
+                    pathList = f.get(cl);
+                    break;
+                } catch (NoSuchFieldException ignored) {
+                }
+            }
+            if (pathList == null) return null;
+            String text = String.valueOf(pathList);
+            int idx = text.indexOf("com.orynnx.hicreatehook");
+            if (idx < 0) return null;
+            int start = text.lastIndexOf("/data/app/", idx);
+            int alt = text.lastIndexOf("zip file ", idx);
+            if (alt >= 0 && (start < 0 || alt > start)) {
+                start = alt + "zip file ".length();
+            }
+            if (start < 0) return null;
+            int end = text.indexOf('!', start);
+            if (end < 0) end = text.indexOf(',', start);
+            if (end < 0) end = text.indexOf(']', start);
+            if (end < 0) end = text.length();
+            String path = text.substring(start, end).trim();
+            if (path.startsWith("\"") && path.endsWith("\"")) {
+                path = path.substring(1, path.length() - 1);
+            }
+            return path;
+        } catch (Throwable t) {
+            return null;
+        }
+    }
+
     private static void deleteRecursive(File file) {
         if (file == null || !file.exists()) return;
         File[] children = file.listFiles();
@@ -273,5 +435,3 @@ public final class NativeCompat {
         file.delete();
     }
 }
-
-

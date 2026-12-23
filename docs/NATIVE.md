@@ -63,6 +63,29 @@ B505EEA91BB28C171CCA626A544E9EE1010DC40900B0FC7EBAC76B6161934725
 `files/native/manifest.json` 记录来源库哈希和补丁后哈希。下次启动时重新校验
 缓存库与目标 APK 中的来源库；哈希或补丁表变化会使缓存失效并重建。
 
+## Adreno 730 强烈笔刷伴生兼容（`libhicreate_compat.so`）
+
+源码、构建脚本与完整范围见 [`native/compat/README.md`](../native/compat/README.md)。
+
+- 仅针对受支持设备/驱动：Adreno 730 + 特定 `vulkan.adreno.so`（SHA-256
+  `12781cd1ef0b4bc5fceacd83722d39594005b5e259d44e976b98e41324b55051`，
+  Vulkan driver `0x80267062`）。伴生库在patch前校验整个vendor文件SHA-256
+  以及6个入口的原16字节指令；任一不匹配则拒绝patch。
+- 由状态页“笔刷效果损坏修复”控制；默认开启，跨进程经libxposed远程偏好
+  `module_settings/brush_repair_enabled` 传递。关闭或非受支持GPU不加载该库，
+  保留原版渲染路径。开关在目标应用下次启动时生效。
+- 仅把全尺寸RGBA16F颜色目标（format97/usage覆盖0x97）与配对D16深度
+  （format124/usage覆盖0x26）的物理宽度+1（2800×1752→2801×1752），
+  renderArea/逻辑画布/原shader/混合公式不变。
+- FBO只有在其所有附件均有追踪记录且可用物理尺寸≥新宽度时才+1；混合未扩附件
+  的FBO被拒绝（`COMPAT_FB_REFUSE`）。image/view用动态链表记录，create时清除
+  复用handle旧记录，destroy hooks回收image及关联view。
+- 不修改 `libnativelib.so` 的37项基础补丁表，不启用旧mode7回退。无诊断属性、
+  无读回/清屏/marker/shader替换。
+- 模式匹配是资源级的：普通均匀线笔与强烈2B笔实测共用同一组目标image/view；
+  不能按笔刷模式切共享资源。普通笔ON/OFF输出差在OFF自身run-to-run波动内。
+- 旧版图层的坏像素不会被追溯修复，需在开启修复后新绘制或撤销/重绘。
+
 ## 失败行为
 
 - 原版哈希不匹配：不改动，回退原版加载。

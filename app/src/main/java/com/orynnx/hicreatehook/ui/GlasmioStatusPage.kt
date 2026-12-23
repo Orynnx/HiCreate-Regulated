@@ -34,9 +34,11 @@ import io.github.neoruaa.glasmio.ui.GlasmioTopBar
 @Composable
 internal fun GlasmioStatusPage(
     tick: Int,
+    brushRepairEnabled: Boolean,
     showAndroid17Warning: Boolean,
     onDismissAndroid17Warning: () -> Unit,
     onStyleChange: (UiStyle) -> Unit,
+    onBrushRepairChange: (Boolean) -> Unit,
 ) {
     val context = LocalContext.current
     val checks = remember(tick) { runChecks(context) }
@@ -78,6 +80,21 @@ internal fun GlasmioStatusPage(
                                         onCheckedChange = {
                                             if (!it) onStyleChange(UiStyle.MIUIX)
                                         },
+                                    )
+                                },
+                                showTopSeparator = false,
+                            )
+                        }
+
+                        GlasmioSectionTitle("笔刷兼容")
+                        GlasmioGroupedList(modifier = Modifier.padding(horizontal = 16.dp)) {
+                            GlasmioListRow(
+                                title = "笔刷效果损坏修复",
+                                subtitle = "修复部分 Adreno GPU 的笔刷彩点；重启天生会画生效",
+                                trailing = {
+                                    GlasmioSwitch(
+                                        checked = brushRepairEnabled,
+                                        onCheckedChange = onBrushRepairChange,
                                     )
                                 },
                                 showTopSeparator = false,

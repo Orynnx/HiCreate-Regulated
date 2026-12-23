@@ -460,6 +460,7 @@ public final class LegacyHooks {
         // only be resolved after the stub dex is on the class path.
         runSafely(() -> hookBrushRowIcons(appLoader));
         runSafely(() -> hookSwipeDispatch(appLoader));
+        runSafely(() -> ColorPickerCompatHooks.install(appLoader));
         runSafely(() -> hookWorksTouch(appLoader));
         runSafely(() -> hookMoveWorksActivity(appLoader));
         runSafely(() -> hookHuaweiFilePicker(appLoader));
@@ -2158,7 +2159,6 @@ public final class LegacyHooks {
         }
     }
 }
-
 
 
 
