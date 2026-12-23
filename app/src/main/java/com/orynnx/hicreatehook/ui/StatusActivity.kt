@@ -52,7 +52,7 @@ import java.util.Locale
 
 /**
  * Status page. User preferences: the component system used to render the page
- * and whether the Adreno brush-repair compatibility path is enabled. All other
+ * and whether the brush-repair compatibility path is enabled. All other
  * compatibility hooks remain zero-configuration. Checks re-run on resume.
  */
 class StatusActivity : ComponentActivity() {
@@ -219,7 +219,7 @@ private fun MiuixStatusPage(
                 Card(modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp)) {
                     BasicComponent(
                         title = "笔刷效果损坏修复",
-                        summary = "修复部分 Adreno GPU 的笔刷彩点；重启天生会画生效",
+                        summary = "开启后修复强烈笔刷彩点与破洞；重启天生会画生效",
                         endActions = {
                             Switch(
                                 checked = brushRepairEnabled,

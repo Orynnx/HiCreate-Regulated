@@ -33,27 +33,24 @@ import java.util.zip.ZipFile;
  * {@code System.loadLibrary("nativelib")} to the copy. The target app's own
  * ClassLoader is used for the load so JNI_OnLoad can resolve target classes.</p>
  *
- * <p>On an affected Adreno GPU, when the user has left the brush-repair setting
- * enabled, a small compatibility library is loaded after the target library.
+ * <p>When the user's brush-repair setting is enabled, a small compatibility
+ * library is loaded after the target library. The user switch is the only
+ * enablement condition; no device model or GPU check gates it.
  * It gives the full-size RGBA16F brush render target (and its paired D16 depth
  * attachment) one extra physical column while the app's logical canvas and
  * renderArea stay unchanged. The original shaders, blending and stroke engine
- * are untouched. Disabling the setting, or running on another GPU, keeps the
- * stock rendering path. The setting is read when nativelib is loaded, so a
+ * are untouched. Disabling the setting keeps the stock rendering path.
+ * The setting is read when nativelib is loaded, so a
  * change applies after the target app is restarted.</p>
  */
 public final class NativeCompat {
 
     private static final String TAG = "HiCreateCompat";
     private static final String MANIFEST = "manifest.json";
-    private static final String GPU_MODEL_PATH = "/sys/class/kgsl/kgsl-3d0/gpu_model";
-    private static final String AFFECTED_GPU_PREFIX = "Adreno730";
     private static final Object LOCK = new Object();
     private static final Set<String> LOADED = new HashSet<>();
 
     private static volatile boolean installed;
-    private static volatile boolean gpuChecked;
-    private static volatile boolean affectedGpu;
     private static volatile boolean brushRepairRequested;
     private static volatile boolean compatArmed;
 
@@ -76,9 +73,8 @@ public final class NativeCompat {
         if (installed) return;
         try {
             boolean requested = readBrushRepairEnabled();
-            boolean gpu = isAffectedGpu();
-            brushRepairRequested = requested && gpu;
-            Log.i(TAG, "COMPAT_OPTION requested=" + requested + " affectedGpu=" + gpu);
+            brushRepairRequested = requested;
+            Log.i(TAG, "COMPAT_OPTION requested=" + requested);
 
             File stubDex = findStubDex(context);
             if (stubDex == null) {
@@ -137,7 +133,7 @@ public final class NativeCompat {
      * {@code module_settings} group written by the module status page, so no
      * exported provider or world-readable file is needed. Fail-safe default is
      * enabled: an unavailable bridge must not silently reintroduce the GPU
-     * corruption on an affected device.
+     * rendering corruption when the user has not disabled the repair.
      */
     private static boolean readBrushRepairEnabled() {
         try {
@@ -154,25 +150,6 @@ public final class NativeCompat {
             Log.w(TAG, "brush-repair remote preferences unavailable; using default", t);
         }
         return BrushRepairSettings.DEFAULT_ENABLED;
-    }
-
-    private static boolean isAffectedGpu() {
-        if (!gpuChecked) {
-            boolean detected = false;
-            try (FileInputStream in = new FileInputStream(GPU_MODEL_PATH)) {
-                byte[] model = new byte[64];
-                int read = in.read(model);
-                if (read > 0) {
-                    detected = new String(model, 0, read,
-                            java.nio.charset.StandardCharsets.US_ASCII)
-                            .trim().startsWith(AFFECTED_GPU_PREFIX);
-                }
-            } catch (Throwable ignored) {
-            }
-            affectedGpu = detected;
-            gpuChecked = true;
-        }
-        return affectedGpu;
     }
 
     private static boolean isTargetLoader(ClassLoader caller, ClassLoader target) {

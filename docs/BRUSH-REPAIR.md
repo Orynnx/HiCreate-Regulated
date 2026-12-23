@@ -2,11 +2,11 @@
 
 ## 1. 交付
 
-- 目标：原版天生会画 `com.huawei.hicreate` `12.4.2.330`，SM-X800 / Adreno 730 /
+- 实测环境：原版天生会画 `com.huawei.hicreate` `12.4.2.330`，SM-X800 / Adreno 730 /
   Vulkan driver `0x80267062`，Android 16 / One UI 8。
 - 模块：`1.0.3-alpha-release`，versionCode `10003`（接续 `origin/main` 的 `1.0.2` / `10002`）。
 - APK：`dist/HiCreate-Regulated-1.0.3-alpha-release/HiCreate-Regulated-1.0.3-alpha-release.apk`
-- SHA-256：`0BC06EFE381064227D2575AC9F5D5C5972F9006BEE06016863892893447F6052`
+- SHA-256：`3A02A17FE1C5BC8E49DE5EF67463C04627130424B0CC415269E7CD1DFEA1F004`
 - 开发主线：`main` 基于 GitHub `origin/main`（v1.0.2），保留原有启动兼容与
   Miuix/Glasmio 状态页；旧本地main历史归档在 `archive/local-main-967edaf`，
   旧实验工作区归档在 `wip/pre-integration-20261223`。
@@ -41,22 +41,25 @@
   `app/src/main/jniLibs/arm64-v8a/libhicreate_compat.so`。
 - 伴生库只处理全尺寸RGBA16F颜色与D16深度目标（2800×1752→2801×1752）及可安全
   扩宽的关联FBO；逻辑画布、renderArea、原版着色/叠色/颗粒保留。
-- 安全边界：vendor整文件SHA-256 + 6入口16字节guard；动态链表、destroy回收、
-  handle复用清理；FB逐附件追踪/尺寸校验，混合附件拒绝扩宽。
+- 启用条件：只由状态页用户开关决定；Java与原生层均不按设备型号/GPU设门，
+  原生层也不做vendor文件SHA-256或入口指令校验。开关开启即加载伴生库，在
+  已加载的`vulkan.adreno.so`映像上按当前构建的固定偏移安装入口跳板。
+- 资源安全边界：动态链表、destroy回收、handle复用清理；FB逐附件追踪/尺寸
+  校验，混合附件拒绝扩宽。
 - 模式匹配是资源级：追踪确认普通均匀线笔复用强烈2B笔同一组目标image/view，
   FBO/RP不同。不能按笔刷模式开关共享资源；普通笔ON/OFF差异在OFF自身重复波动内。
 
 ### 2.3 设置开关
 
 - 状态页两种主题（Miuix / Glasmio）新增“笔刷效果损坏修复”开关，默认开启。
-  简短说明：“修复部分 Adreno GPU 的笔刷彩点；重启天生会画生效”。
+  简短说明：“开启后修复强烈笔刷彩点与破洞；重启天生会画生效”。
 - 模块进程通过 `libxposed:service` 的 `XposedService.getRemotePreferences`
   写入framework远程偏好；目标进程通过 `XposedInterface.getRemotePreferences`
   读取同一组`module_settings/brush_repair_enabled`。本地SharedPreferences仅作UI
   镜像/未绑定前排队回退。
 - 真机：
-  - 默认/开启：`COMPAT_SETTING source=remote enabled=true` → `COMPAT_OPTION requested=true affectedGpu=true` → `COMPAT_VENDOR_VERIFIED sha256=12781…` → `COMPAT_HOOKS ...=0` → `COMPAT_ARMED`。
-  - UI关闭：模块日志`remote preferences updated brush repair=false`；目标重启后`COMPAT_SETTING source=remote enabled=false`、`COMPAT_OPTION requested=false affectedGpu=true`，**无**`COMPAT_ARMED/VENDOR/HOOKS/EXPAND`，只保留取色器等普通Java Hook。
+  - 默认/开启：`COMPAT_SETTING source=remote enabled=true` → `COMPAT_OPTION requested=true` → `COMPAT_HOOKS ...=0` → `COMPAT_ARMED`。
+  - UI关闭：模块日志`remote preferences updated brush repair=false`；目标重启后`COMPAT_SETTING source=remote enabled=false`、`COMPAT_OPTION requested=false`，**无**`COMPAT_ARMED/HOOKS/EXPAND`，只保留取色器等普通Java Hook。
   - UI重新开启：`remote preferences updated brush repair=true`；目标重启恢复arming与实际扩容。
   - 开关仅控制原生兼容，不关闭取色器/启动等其它兼容Hook。
 
@@ -65,8 +68,8 @@
 ### 3.1 默认开启
 
 - 安装后设备实际`base.apk`SHA与交付一致（安装路径hash变化属正常）。
-- 日志：`COMPAT_VENDOR_VERIFIED sha256=12781cd1…b55051`、六hooks全0、
-  `COMPAT_ARMED waited_ms=120`；打开空白画布出现
+- 日志：无设备/驱动校验输出；六hooks全0、
+  `COMPAT_ARMED`；打开画布出现
   `COMPAT_EXPAND_IMAGE format=124 logical=2800x1752 physical=2801x1752` 与 format97对应项。
 - 在默认开启新建“屏幕”画布绘制强烈2B笔：
   - 慢1000ms ROI非白15,814，饱和异常色0；

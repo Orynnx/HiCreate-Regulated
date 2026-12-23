@@ -7,7 +7,7 @@
 2. 完整运行依赖 LSPosed API 102。常规 LSPosed 需要已 root 的设备以及
    Zygisk/同等注入环境；本模块**不是免 root 方案**。
 3. 兼容行为自动安装。用户偏好有两项：状态页外观（Miuix / Apple 风格
-   Glasmio）与 Adreno 笔刷修复开关。外观不影响 Hook；笔刷修复开关只控制
+   Glasmio）与笔刷修复开关。外观不影响 Hook；笔刷修复开关只控制
    目标进程是否加载原生伴生兼容库，需重启目标应用生效。
 4. 不写持久化日志或 `report.json`；兼容状态只通过 `logcat` 的
    `HiCreateCompat` / `HiCreateRegulated` 标签输出，便于真机核验。
@@ -28,7 +28,7 @@ support/nativepatch         原生复制、校验、37 处补丁与重定向
 settings/BrushRepairSettings 模块偏好、libxposed service 远程偏好桥接
 ui/StatusActivity           Miuix 或 Glasmio 状态页
 ui/AppearanceStore          持久化界面风格
-native/compat               受支持 Adreno GPU 的原生伴生库源码与构建脚本
+native/compat               强烈笔刷原生伴生库源码与构建脚本
 ```
 
 ## 启动顺序
@@ -40,7 +40,7 @@ onModuleLoaded
           └─ LegacyHooks.install()
               ├─ StubDex / hwframework / hwemui / widget 注入
               ├─ NativeCompat.install()（复制 + 校验 + 补丁）
-              │   └─ 远程读取笔刷修复开关；受影响 GPU 且开启时加载伴生库
+              │   └─ 远程读取笔刷修复开关；开启时加载伴生库
               ├─ 启动/设备/界面/IO/权限/网络 Hook
               ├─ 商店 host 改写、VibratorEx 兼容、笔刷行恢复
               └─ 色卡取色器 Hook（原华为helper存在走原流程；缺失时启用应用内取色器）
@@ -65,7 +65,7 @@ StatusActivity（模块app）
           └─ 写入 Xposed framework 远程偏好
 NativeCompat.install()（目标app进程）
   └─ XposedInterface.getRemotePreferences("module_settings")
-      └─ enabled && 设备为受支持 Adreno 730 → armCompat()
+      └─ enabled → armCompat()
 ```
 
 远程桥不可用时目标进程采用安全默认值 `true`；模块UI则用本地镜像保持状态显示一致。

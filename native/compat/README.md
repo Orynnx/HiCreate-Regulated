@@ -1,4 +1,4 @@
-# Adreno 730 brush-repair companion (`libhicreate_compat.so`)
+# Brush-repair companion (`libhicreate_compat.so`)
 
 This directory is the complete source for the native library packaged at
 `app/src/main/jniLibs/arm64-v8a/libhicreate_compat.so`. It contains no
@@ -6,17 +6,17 @@ diagnostic, property-controlled, readback, shader-replacement or marker code.
 
 ## What it does
 
-For the exact Adreno 730 driver build identified below, the stock brush engine
-creates a full-size high-precision brush target:
+The stock brush engine creates a full-size high-precision brush target:
 
 - RGBA16F colour image: Vulkan format 97, usage covering `0x97`;
 - D16 depth image: Vulkan format 124, usage covering `0x26`.
 
-On the affected driver this target family produces coloured speckles in strong
-pencil strokes. When the user has **笔刷效果损坏修复** enabled, the library:
+This target family can produce coloured speckles/holes in strong pencil strokes.
+When the user has **笔刷效果损坏修复** enabled, the library:
 
-1. verifies the vendor binary SHA-256 and the original 16 instruction bytes at
-   every patched entry;
+1. installs six AArch64 entry trampolines directly at this build's offsets in
+   the loaded `vulkan.adreno.so` image; there is no GPU-model, device-list,
+   vendor-file hash or entry-instruction validation;
 2. lets only the full logical-size images above be created one physical column
    wider (`W+1 × H`), using a local copy of the Vulkan create-info;
 3. records every image/view with its actual physical extent;
@@ -31,20 +31,20 @@ target image/view (observed for the normal uniform pencil) reuse the expanded
 allocation and are covered by the same validation. No brush-mode shortcut is
 used.
 
-## Verified scope
+## Enablement and tested environment
 
-- Device: Samsung Galaxy Tab S8+ SM-X800, Adreno 730.
-- Vendor library: `/vendor/lib64/hw/vulkan.adreno.so`
-- Vendor SHA-256:
-  `12781cd1ef0b4bc5fceacd83722d39594005b5e259d44e976b98e41324b55051`
-- Vulkan driver version: `0x80267062` (Qualcomm 512.615.98).
-- Target: 天生会画 12.4.2.330.
+- Enablement is decided only by the user's status-page switch; Java and the
+  native library do not gate on device model or GPU.
+- The offsets were derived and tested on Samsung Galaxy Tab S8+ SM-X800,
+  Adreno 730, Vulkan driver `0x80267062` (Qualcomm 512.615.98),
+  `/vendor/lib64/hw/vulkan.adreno.so`, with 天生会画 12.4.2.330.
+- Because validation was explicitly removed, applying this prebuilt library to
+  another driver binary is unsupported and can corrupt rendering. Non-matching
+  images are not detected or rejected.
 
-If the vendor file hash or any entry instruction differs, nothing is patched.
-Other GPUs/driver builds keep their stock rendering path. Native targets are
-only observed to be created for the landscape 2800×1752 layout in this app;
-rotating the device rotates the composited output rather than creating a
-portrait native target.
+Native targets are only observed to be created for the landscape 2800×1752
+layout in this app; rotating the device rotates the composited output rather
+than creating a portrait native target.
 
 ## Build
 

@@ -33,7 +33,7 @@ LSPosed module while keeping the original app APK.
 
 - **Startup compatibility** — Handles startup, device checks, resources and widgets on non-Huawei devices.
 - **Drawing and artwork operations** — Compatibility handling for brushes, sessions, file picking and sharing.
-- **Strong-brush repair (toggleable)** — Repairs strong-brush coloured speckles and damaged blending on supported Adreno GPUs while keeping the stock shaders and grain; can be disabled in the status page and applies after restarting GoPaint.
+- **Strong-brush repair (toggleable)** — Repairs strong-brush coloured speckles and holes while keeping the stock shaders and grain. Enablement depends only on the status-page switch; restart GoPaint after changing it.
 - **In-app eyedropper** — When Huawei's system colour-pick service is unavailable, samples a PixelCopy snapshot of GoPaint's own drawing surface/window with a magnifier and writes the picked colour back; no screen-capture consent or overlay permission is needed, and the stock path stays intact when the Huawei helper exists.
 - **Simple management** — Compatibility is applied after enabling the module; inspect app versions, choose Miuix or Apple styling and control the brush repair setting.
 
@@ -54,7 +54,7 @@ See the [hook list](docs/HOOKS.md) for the implementation and the
 </table>
 
 The status page follows the system light/dark theme and refreshes when you return.
-The appearance switch affects the module page only. The brush-repair switch controls only the optional Adreno native companion; all Java compatibility hooks remain active.
+The appearance switch affects the module page only. The brush-repair switch controls only the optional native companion; all Java compatibility hooks remain active.
 
 <details>
 <summary>View the GoPaint home screen</summary>

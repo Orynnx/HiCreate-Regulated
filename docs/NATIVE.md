@@ -63,17 +63,17 @@ B505EEA91BB28C171CCA626A544E9EE1010DC40900B0FC7EBAC76B6161934725
 `files/native/manifest.json` 记录来源库哈希和补丁后哈希。下次启动时重新校验
 缓存库与目标 APK 中的来源库；哈希或补丁表变化会使缓存失效并重建。
 
-## Adreno 730 强烈笔刷伴生兼容（`libhicreate_compat.so`）
+## 强烈笔刷伴生兼容（`libhicreate_compat.so`）
 
 源码、构建脚本与完整范围见 [`native/compat/README.md`](../native/compat/README.md)。
 
-- 仅针对受支持设备/驱动：Adreno 730 + 特定 `vulkan.adreno.so`（SHA-256
-  `12781cd1ef0b4bc5fceacd83722d39594005b5e259d44e976b98e41324b55051`，
-  Vulkan driver `0x80267062`）。伴生库在patch前校验整个vendor文件SHA-256
-  以及6个入口的原16字节指令；任一不匹配则拒绝patch。
 - 由状态页“笔刷效果损坏修复”控制；默认开启，跨进程经libxposed远程偏好
-  `module_settings/brush_repair_enabled` 传递。关闭或非受支持GPU不加载该库，
-  保留原版渲染路径。开关在目标应用下次启动时生效。
+  `module_settings/brush_repair_enabled` 传递。用户开关是唯一启用条件，
+  不按设备型号/GPU判断；关闭时不加载该库，保留原版渲染路径。开关在目标
+  应用下次启动时生效。
+- 顶层不做驱动文件SHA-256、入口指令或设备名单校验：在已加载的
+  `vulkan.adreno.so` 映像上按构建偏移直接安装6个入口跳板，并把实际入口
+  前16字节复制到返回跳板。偏移与当前目标驱动的二进制布局绑定。
 - 仅把全尺寸RGBA16F颜色目标（format97/usage覆盖0x97）与配对D16深度
   （format124/usage覆盖0x26）的物理宽度+1（2800×1752→2801×1752），
   renderArea/逻辑画布/原shader/混合公式不变。

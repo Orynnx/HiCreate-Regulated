@@ -90,7 +90,7 @@ internal fun GlasmioStatusPage(
                         GlasmioGroupedList(modifier = Modifier.padding(horizontal = 16.dp)) {
                             GlasmioListRow(
                                 title = "笔刷效果损坏修复",
-                                subtitle = "修复部分 Adreno GPU 的笔刷彩点；重启天生会画生效",
+                                subtitle = "开启后修复强烈笔刷彩点与破洞；重启天生会画生效",
                                 trailing = {
                                     GlasmioSwitch(
                                         checked = brushRepairEnabled,
